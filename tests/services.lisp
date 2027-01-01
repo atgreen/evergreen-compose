@@ -50,6 +50,11 @@
     (dispatch-service-result '(4 200 "#.(error \"must not run\")" nil))
     (check "A reply that is not data is an error, not evaluated" '(nil 200 "Invalid JSON response") received)
     (check "JSON empty object" "{}" (json-encode :empty-object))
+    (check "A double is written as JSON writes one, whatever the printer's float format"
+           "[0.5,1798237159.48,-2.25,3.0]"
+           (let ((*read-default-float-format* 'single-float))
+             (json-encode (vector 0.5d0 1798237159.48d0 -2.25d0 3.0d0))))
+    (check "A ratio is written as a number" "0.25" (json-encode 1/4))
     (let ((pending (hash-table-count *service-requests*)))
       (check-true "An unknown method is refused before it is sent"
                   (handler-case (progn (http-request "https://example.org" #'list :method :trace) nil)

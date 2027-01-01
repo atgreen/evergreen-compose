@@ -77,9 +77,10 @@ empty object is :EMPTY-OBJECT, since NIL is false. Returns a string when STREAM 
             ((stringp value) (compose-json-string value stream))
             ((integerp value) (princ value stream))
             ((realp value)
-             ;; JSON has no exponent markers but E, and no ratios.
-             (let ((*read-default-float-format* 'double-float))
-               (princ (coerce value 'double-float) stream)))
+             ;; JSON has no ratios and no exponent marker but E, and how PRINC
+             ;; writes a double depends on the implementation and on
+             ;; *READ-DEFAULT-FLOAT-FORMAT*. Fixed notation is the same everywhere.
+             (format stream "~F" (coerce value 'double-float)))
             ((vectorp value)
              (write-char #\[ stream)
              (loop for item across value for i from 0
