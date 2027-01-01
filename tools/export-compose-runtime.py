@@ -51,5 +51,5 @@ for name, data in entries.items():
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     records.append(f'    ("{name}" "{hashlib.sha256(data).hexdigest()}")')
-previous.write_text('(:protocol 1 :version "1.4.0" :min-sdk 28\n :files (\n' + '\n'.join(records) + '))\n')
+previous.write_text('(:protocol 1 :version "1.5.0" :min-sdk 28\n :files (\n' + '\n'.join(records) + '))\n')
 print(f"Exported {len(entries)} entries to {destination}")

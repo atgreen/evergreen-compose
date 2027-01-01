@@ -49,6 +49,14 @@ internal fun ControlIcon(n: Node) {
         "next" -> Icons.AutoMirrored.Filled.KeyboardArrowRight
         "down" -> Icons.Default.KeyboardArrowDown
         "info" -> Icons.Default.Info
+        "notifications" -> Icons.Default.Notifications
+        "play" -> Icons.Default.PlayArrow
+        "refresh" -> Icons.Default.Refresh
+        "share" -> Icons.Default.Share
+        "warning" -> Icons.Default.Warning
+        "lock" -> Icons.Default.Lock
+        "place" -> Icons.Default.Place
+        "date" -> Icons.Default.DateRange
         else -> {
             if (n.type == "nav-item") { Text(n.text("icon")); return }
             error("Unknown Evergreen Compose icon: ${n.text("icon")}")

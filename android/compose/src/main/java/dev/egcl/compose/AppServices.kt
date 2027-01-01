@@ -31,15 +31,25 @@ internal class AppServices(context: Context) {
         try { output.write(text.toByteArray(Charsets.UTF_8)); state.finishWrite(output) }
         catch (e: Exception) { state.failWrite(output); throw e }
     }
-    fun request(id: Int, address: String, kind: String) {
+    fun request(id: Int, address: String, kind: String) = send(id, address, kind, "GET", "", "")
+
+    /** One HTTPS exchange. KIND says how the reply reaches Lisp: "text" as it is, "feed" as
+     *  feed items, "json" as readable Lisp data. A request body is UTF-8 text. */
+    fun send(id: Int, address: String, kind: String, method: String, contentType: String, body: String) {
         executor.execute {
             var status = 0
             val result = try {
-                val response = download(address)
+                require(method in listOf("GET", "POST", "PUT", "PATCH", "DELETE")) { "Unsupported HTTP method" }
+                require(kind in listOf("text", "feed", "json")) { "Unsupported reply kind" }
+                val response = download(address, method, contentType, body)
                 status = response.first
                 check(status in 200..299) { "HTTP $status" }
-                val body = if (kind == "feed") parseFeed(response.second, response.third) else response.second
-                "($id $status ${lispString(body)} nil)"
+                val text = when (kind) {
+                    "feed" -> parseFeed(response.second, response.third)
+                    "json" -> if (response.second.isBlank()) ":null" else lispJson(org.json.JSONTokener(response.second).nextValue())
+                    else -> response.second
+                }
+                "($id $status ${lispString(text)} nil)"
             } catch (e: Exception) { "($id $status nil ${lispString(e.message ?: "Network request failed")})" }
             if (!closed) results.add(result)
         }
@@ -47,7 +57,8 @@ internal class AppServices(context: Context) {
     fun poll(): String? = results.poll()
     fun close() { closed = true; executor.shutdownNow(); results.clear() }
 
-    private fun download(address: String): Triple<Int, String, String> {
+    private fun download(address: String, method: String = "GET", contentType: String = "",
+                         body: String = ""): Triple<Int, String, String> {
         var url = URL(address)
         val deadline = System.nanoTime() + 30_000_000_000L
         repeat(6) {
@@ -59,8 +70,18 @@ internal class AppServices(context: Context) {
                 connection.readTimeout = 10_000
                 connection.setRequestProperty("User-Agent", "EvergreenCompose/1.3")
                 connection.setRequestProperty("Accept", "application/rss+xml, application/atom+xml, text/xml, text/plain, */*")
+                connection.requestMethod = method
+                if (body.isNotEmpty() || method in listOf("POST", "PUT", "PATCH")) {
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    check(bytes.size <= 1024 * 1024) { "Request body exceeds 1 MiB" }
+                    connection.doOutput = true
+                    connection.setFixedLengthStreamingMode(bytes.size)
+                    if (contentType.isNotEmpty()) connection.setRequestProperty("Content-Type", contentType)
+                    connection.outputStream.use { it.write(bytes) }
+                }
                 val status = connection.responseCode
-                if (status in listOf(301, 302, 303, 307, 308)) {
+                // A body is sent once: a redirect of anything but a plain GET is refused, not replayed.
+                if (status in listOf(301, 302, 303, 307, 308) && method == "GET" && body.isEmpty()) {
                     url = URL(url, connection.getHeaderField("Location") ?: error("Missing redirect location"))
                 } else {
                     if (status !in 200..299) return Triple(status, "", url.toString())
@@ -82,6 +103,27 @@ internal class AppServices(context: Context) {
         }
         error("Too many redirects")
     }
+}
+
+/** A double as the Lisp reader takes a DOUBLE-FLOAT: an epoch with a fraction keeps all its digits. */
+internal fun lispDouble(value: Double): String {
+    if (value.isNaN() || value.isInfinite()) return ":null"
+    val text = value.toString()
+    return if ('E' in text) text.replace('E', 'd') else text + "d0"
+}
+
+/** Decoded JSON as readable Lisp data: an object is an alist with string keys, an array a
+ *  vector, true and false are T and NIL, and null is :NULL. Nothing in it is evaluated. */
+internal fun lispJson(value: Any?): String = when (value) {
+    null, org.json.JSONObject.NULL -> ":null"
+    is Boolean -> if (value) "t" else "nil"
+    is Int, is Long -> value.toString()
+    is Number -> lispDouble(value.toDouble())
+    is String -> lispString(value)
+    is org.json.JSONArray -> (0 until value.length()).joinToString(" ", "#(", ")") { lispJson(value.get(it)) }
+    is org.json.JSONObject -> value.keys().asSequence().toList()
+        .joinToString(" ", "(", ")") { "(" + lispString(it) + " . " + lispJson(value.get(it)) + ")" }
+    else -> error("Unsupported JSON value")
 }
 
 /** RSS 2.0 and Atom text/enclosures. Never resolve external entities or render feed HTML. */

@@ -47,6 +47,8 @@ class ComposeHost(context: Context) : LifecycleOwner, SavedStateRegistryOwner,
     fun readState(): String? = services.readState()
     fun writeState(text: String) = services.writeState(text)
     fun request(id: Int, url: String, kind: String) = services.request(id, url, kind)
+    fun send(id: Int, url: String, kind: String, method: String, contentType: String, body: String) =
+        services.send(id, url, kind, method, contentType, body)
     fun pollService(): String? = services.poll()
     fun openUrl(url: String) {
         val uri = android.net.Uri.parse(url)

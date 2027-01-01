@@ -38,7 +38,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -155,29 +157,90 @@ private fun WebContent(n: Node, emit: Emit, m: Modifier) {
     AndroidView({ view }, m.heightIn(min = 180.dp))
 }
 
+/** The sources a player plays in order: `sources`, one URI to a line, or the single `source`. */
+internal fun mediaSources(n: Node): List<String> =
+    n.text("sources").split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        .ifEmpty { listOf(n.text("source")).filter { it.isNotEmpty() } }
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun Media(n: Node, emit: Emit, m: Modifier) {
     val context = LocalContext.current
     val latest by rememberUpdatedState(emit)
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val node by rememberUpdatedState(n)
+    val live = n.flag("live")
+    // A live stream is watched at its edge: buffer little, start at once.
+    val player = remember(live) {
+        val builder = ExoPlayer.Builder(context)
+        if (live) builder.setLoadControl(DefaultLoadControl.Builder()
+            .setBufferDurationsMs(1_000, 5_000, 250, 500).build())
+        builder.build()
+    }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(player, owner) {
+        val retry = android.os.Handler(android.os.Looper.getMainLooper())
         val listener = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) { latest(n.id, "error", error.message ?: "Playback failed") }
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) latest(n.id, "load", "ready") }
+            override fun onPlayerError(error: PlaybackException) {
+                latest(node.id, "error", error.message ?: "Playback failed")
+                // A live source that dropped is worth asking again; a recording that failed is not.
+                if (node.flag("live")) retry.postDelayed({ player.seekToDefaultPosition(); player.prepare() }, 3_000)
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) latest(node.id, "load", "ready")
+                if (state == Player.STATE_ENDED) latest(node.id, "ended", "")
+            }
         }
         player.addListener(listener)
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) player.pause() }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) player.pause()
+            if (event == Lifecycle.Event.ON_RESUME && node.flag("playing")) {
+                if (node.flag("live")) { player.seekToDefaultPosition(); player.prepare() }
+                player.play()
+            }
+        }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
+        onDispose {
+            retry.removeCallbacksAndMessages(null)
+            owner.lifecycle.removeObserver(observer); player.removeListener(listener); player.release()
+        }
     }
-    LaunchedEffect(n.text("source")) {
-        if (n.text("source").isNotEmpty()) { player.setMediaItem(MediaItem.fromUri(n.text("source"))); player.prepare() }
+    val sources = mediaSources(n)
+    LaunchedEffect(player, sources) {
+        if (sources.isEmpty()) player.clearMediaItems()
+        else {
+            // Where to begin is read when the sources change; later moves go through `seek-serial`.
+            player.setMediaItems(sources.map { MediaItem.fromUri(it) },
+                n.number("start-index").coerceIn(0, sources.size - 1), n.number("start-ms").coerceAtLeast(0).toLong())
+            player.prepare()
+        }
     }
-    LaunchedEffect(n.flag("playing"), n.flag("loop")) { player.playWhenReady = n.flag("playing"); player.repeatMode = if (n.flag("loop")) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
-    AndroidView({ PlayerView(it).apply { this.player = player } }, m.heightIn(min = 180.dp), update = {
+    // A new serial is a request to move; the same serial in a later snapshot is not.
+    LaunchedEffect(player, n.number("seek-serial")) {
+        if (n.props.has("seek-serial") && player.mediaItemCount > 0)
+            player.seekTo(n.number("seek-index").coerceIn(0, player.mediaItemCount - 1), n.number("seek-ms").coerceAtLeast(0).toLong())
+    }
+    LaunchedEffect(player, n.flag("playing"), n.flag("loop")) {
+        player.playWhenReady = n.flag("playing")
+        player.repeatMode = if (n.flag("loop")) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+    LaunchedEffect(player, n.number("speed", 100), n.flag("muted")) {
+        player.setPlaybackSpeed(n.number("speed", 100).coerceIn(10, 1600) / 100f)
+        player.volume = if (n.flag("muted")) 0f else 1f
+    }
+    // Where playback is, once a second while it moves: "item,milliseconds".
+    if (n.flag("on-progress")) LaunchedEffect(player) {
+        while (true) {
+            kotlinx.coroutines.delay(1_000)
+            if (player.isPlaying) latest(node.id, "progress", "${player.currentMediaItemIndex},${player.currentPosition}")
+        }
+    }
+    val sized = n.props.has("height") || n.props.has("aspect") || n.flag("fill") || n.number("weight") > 0
+    AndroidView({ PlayerView(it).apply { this.player = player; setKeepContentOnPlayerReset(true) } },
+        if (sized) m else m.heightIn(min = 180.dp), update = {
+        it.player = player
         it.useController = n.flag("controls", true)
+        it.resizeMode = if (n.text("scale") == "crop") AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else AspectRatioFrameLayout.RESIZE_MODE_FIT
     })
 }
 

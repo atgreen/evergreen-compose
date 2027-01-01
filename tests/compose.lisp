@@ -129,7 +129,17 @@
                                              (lambda (from to) (setf received (list from to)))))
                (compose-dispatch session '(1 "order" "move" "2,0"))
                (check "Reorder event delivers indices" '(2 0) received))
-      (error () (check "Reorder event supported" t nil)))))
+      (error () (check "Reorder event supported" t nil))))
+  ;; A player says where it is and when it has played everything.
+  (let ((session (make-compose-session)) (progress nil) (ended 0))
+    (compose-snapshot session (ui :media-player :id "clip" :sources (format nil "https://example.org/1.mp4~%https://example.org/2.mp4")
+                                  :seek-serial 1 :seek-index 1 :seek-ms 2500 :speed 400 :muted t :aspect 1778
+                                  :on-progress (lambda (item milliseconds) (setf progress (list item milliseconds)))
+                                  :on-ended (lambda () (incf ended))))
+    (compose-dispatch session '(1 "clip" "progress" "1,9250"))
+    (check "Progress delivers the item and its milliseconds" '(1 9250) progress)
+    (compose-dispatch session '(2 "clip" "ended" ""))
+    (check "Ended takes no arguments" 1 ended)))
 
 (defun test-compose-only ()
   (check "Public package is Evergreen Compose" "EVERGREEN-COMPOSE" (package-name (find-package :evergreen-compose)))

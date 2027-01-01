@@ -120,6 +120,8 @@ internal fun Node.modifier(base: Modifier = Modifier, emit: Emit): Modifier {
     if (flag("fill-width")) m = m.fillMaxWidth()
     if (props.has("width")) m = m.width(number("width").dp)
     if (props.has("height")) m = m.height(number("height").dp)
+    // Width to height, in thousandths: 1778 is 16:9.
+    if (props.has("aspect")) m = m.aspectRatio(number("aspect").coerceIn(100, 10000) / 1000f)
     if (props.has("radius")) m = m.clip(RoundedCornerShape(number("radius").dp))
     if (props.has("background")) m = m.background(colour(text("background")), RoundedCornerShape(number("radius").dp))
     if (flag("on-click") && type in listOf("column", "row", "box", "text", "card", "image", "list-item"))
