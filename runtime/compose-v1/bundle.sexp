@@ -1,4 +1,4 @@
-(:protocol 1 :version "1.4.0" :min-sdk 28
+(:protocol 1 :version "1.5.0" :min-sdk 28
  :files (
     ("META-INF/androidx.activity_activity-compose.version" "bb59919018ee76482c23f1ce44219ce4c9c6393c65ef0ddae40d32d79d413bb5")
     ("META-INF/androidx.activity_activity-ktx.version" "bb59919018ee76482c23f1ce44219ce4c9c6393c65ef0ddae40d32d79d413bb5")
@@ -66,10 +66,10 @@
     ("META-INF/com/android/build/gradle/app-metadata.properties" "e5becd9ca5472dedb2578fddbefc65281c4543ab63a001827f7ad7ebb873d005")
     ("META-INF/kotlinx_coroutines_android.version" "a580a789f915dffaa40b58ce5fa3caf74103981e0de681d68cd66c1a064475ca")
     ("META-INF/kotlinx_coroutines_core.version" "a580a789f915dffaa40b58ce5fa3caf74103981e0de681d68cd66c1a064475ca")
-    ("META-INF/services/y4.u" "3a0f43482878ffe9d0f263de4188750f6b213fb8db5d036b8ebcbaa3b35e3909")
-    ("META-INF/services/z4.a" "06cfafc3b469792ed33c978ede23785652a046b790e21c55e86dc8a2ef30d224")
+    ("META-INF/services/C4.v" "28d57b1e55aa1d13efe50e99a2e015cbfa5b32d20eb069540c09748fa035b25a")
+    ("META-INF/services/D4.a" "a476e71ec748d7b43cef437472a8e7e5405670bd7d5a5e78b73935c3a9c465aa")
     ("META-INF/version-control-info.textproto" "38d377afa76b6364e5bf551cf4ffec1a881a46102a0047f523fbf148e0df6928")
-    ("classes.dex" "b4009a95b5a06ae70cbd9c041e409f2397553bd924bae16547dcfcbcfb12ec3a")
+    ("classes.dex" "8515b6bf5e8c84182961fb1f95d6e4ba7e87fd96024e857fb6f6a20c1e385a30")
     ("lib/arm64-v8a/libandroidx.graphics.path.so" "41e9a793c43a0f4fddb19e33f346bace464f30f888ba7b9eaf96294ea115bfb6")
     ("lib/arm64-v8a/libimage_processing_util_jni.so" "3e0071afcdc7e321f839e196d266014182f18d0988e4455acc9857a085b2184e")
     ("lib/arm64-v8a/libmaplibre.so" "76066948580b04256a8933f1573207ddae8ff7db99f1dc77eb36de623630dc37")

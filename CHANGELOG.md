@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- Runtime bundle 1.5.0 (protocol 1, so earlier apps run on it unchanged) makes
+  a client of an HTTP API possible:
+  - `http-request` sends `:get`, `:post`, `:put`, `:patch` or `:delete` with an
+    optional body. `http-json` sends and receives JSON: a reply arrives decoded
+    as Lisp data (objects as alists with string keys, arrays as vectors), read
+    with `json-get`; `json-encode` writes the other way. A request with a body
+    is never replayed after a redirect.
+  - `:media-player` plays `:sources`, a playlist, as one video. It starts at
+    `:start-index`/`:start-ms`, moves when `:seek-serial` changes, and takes
+    `:speed`, `:muted`, `:scale` and `:live` (a short buffer and reconnection,
+    for a stream watched at its edge). `:on-progress` reports the item and
+    milliseconds once a second, and `:on-ended` the end of the last item. HLS
+    sources play (`media3-exoplayer-hls`).
+  - `:aspect`, a common modifier, holds a node to a width-to-height ratio in
+    thousandths (1778 is 16:9).
+  - `run-compose-app :on-tick` runs a function every `:tick-seconds` while the
+    Activity is in the foreground, for data that refreshes by itself.
+  - Icons `notifications`, `play`, `refresh`, `share`, `warning`, `lock`,
+    `place` and `date`.
+
 ## 0.0.1 - 2026-10-04
 
 This release establishes the first versioned baseline of Evergreen Compose

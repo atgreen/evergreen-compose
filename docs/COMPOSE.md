@@ -51,6 +51,7 @@ Scaffold children use `:slot :top`, `:bottom`, or `:fab`; remaining children are
 content. Scaffold applies content and IME insets.
 
 Common modifier properties: `:fill`, `:fill-width`, integer `:width`, `:height`,
+`:aspect` (width to height in thousandths: 1778 is 16:9),
 `:padding`, `:background`, `:radius`, and accessibility `:description`. Sizes are
 Compose dp; font sizes are sp. Standard interactive controls accept `:enabled`.
 Rows, columns, boxes, text, cards, images and list items also accept `:on-click`.
@@ -116,6 +117,29 @@ Atom are supported; HTML becomes plain text. The parser rejects DTDs. Each feed
 returns at most 50 entries. `http-get` has the same callback arguments but returns
 text instead of items. HTTP failures report the status; transport failures use
 zero. Declare `:apk-permissions ("android.permission.INTERNET")` in your APK system.
+
+`http-request` is `http-get` with `:method` (`:get`, `:post`, `:put`, `:patch`,
+`:delete`), a string `:body` of at most 1 MiB and its `:content-type`. `http-json`
+speaks JSON both ways:
+
+```lisp
+(evergreen-compose:http-json "https://nvr.example/api/events/viewed"
+  (lambda (reply status failure)
+    (unless failure (setf *ok* (evergreen-compose:json-get reply "ok"))))
+  :method :post
+  :body '(("ids" . #(7 8)) ("reviewed" . t)))
+```
+
+A decoded object is an alist with string keys, an array a vector, `true` and
+`false` are `T` and `NIL`, `null` is `:NULL`, and a number with a fraction is a
+double-float. `json-get` follows a path of keys and indexes through one and
+returns `NIL` where a step is missing. `json-encode` takes the same shapes, with
+`:EMPTY-OBJECT` for `{}`. Nothing in a reply is evaluated. A request that carries
+a body is not replayed after a redirect.
+
+For data that should refresh by itself, give `run-compose-app` an `:on-tick`
+function: it runs on the Lisp worker every `:tick-seconds` (default 10) while
+the Activity is in the foreground, and a snapshot follows.
 
 Requests have connect/read timeouts, a 2 MiB response limit, a bounded redirect
 count, and at most eight pending Lisp callbacks. Network failure does not erase

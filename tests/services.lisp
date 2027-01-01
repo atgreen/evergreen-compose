@@ -20,7 +20,50 @@
     (check "HTTP completion reaches Lisp callback" '("hello" 200 nil) received)
     (check "Completion removes callback" 0 (hash-table-count *service-requests*))
     (dispatch-service-result '(1 500 nil "stale"))
-    (check "Duplicate completion ignored" '("hello" 200 nil) received)))
+    (check "Duplicate completion ignored" '("hello" 200 nil) received))
+  ;; Requests that change something, and JSON both ways.
+  (let* ((*service-requests* (make-hash-table)) (*service-sequence* 0) (sent nil) (received nil)
+         (*service-submit* (lambda (&rest args) (push (cons :get args) sent)))
+         (*service-send* (lambda (&rest args) (push (cons :send args) sent))))
+    (http-request "https://example.org/a" #'list)
+    (check "A plain GET still goes the old way" '(:get 1 "https://example.org/a" "text") (first sent))
+    (http-request "https://example.org/b" #'list :method :delete)
+    (check "A method is sent in upper case" '(:send 2 "https://example.org/b" "text" "DELETE" "" "") (first sent))
+    (http-json "https://example.org/c" (lambda (value status error) (setf received (list value status error)))
+               :method :post :body '(("ids" . #(3 4)) ("reviewed" . t) ("note" . "a \"b\"") ("score" . 0.5d0)
+                                     ("none" . :null) ("off" . nil)))
+    (check "A JSON body is encoded and typed"
+           '(:send 3 "https://example.org/c" "json" "POST" "application/json"
+             "{\"ids\":[3,4],\"reviewed\":true,\"note\":\"a \\\"b\\\"\",\"score\":0.5,\"none\":null,\"off\":false}")
+           (first sent))
+    ;; What the runtime sends back for {"events":[{"id":7,"start":1798237159.48,"open":false,"zone":null}]}.
+    (dispatch-service-result
+     '(3 200 "((\"events\" . #(((\"id\" . 7) (\"start\" . 1.79823715948d9) (\"open\" . nil) (\"zone\" . :null)))))" nil))
+    (let ((value (first received)))
+      (check "A JSON reply reaches the callback decoded" 7 (json-get value "events" 0 "id"))
+      (check "An epoch keeps its fraction" 1798237159.48d0 (json-get value "events" 0 "start"))
+      (check "JSON null is :NULL" :null (json-get value "events" 0 "zone"))
+      (check "JSON false is NIL" nil (json-get value "events" 0 "open"))
+      (check "A missing step is NIL" nil (json-get value "events" 5 "id"))
+      (check "Status follows" 200 (second received)))
+    (http-json "https://example.org/d" (lambda (value status error) (setf received (list value status error))))
+    (dispatch-service-result '(4 200 "#.(error \"must not run\")" nil))
+    (check "A reply that is not data is an error, not evaluated" '(nil 200 "Invalid JSON response") received)
+    (check "JSON empty object" "{}" (json-encode :empty-object))
+    (check "A double is written as JSON writes one, whatever the printer's float format"
+           "[0.5,1798237159.48,-2.25,3.0]"
+           (let ((*read-default-float-format* 'single-float))
+             (json-encode (vector 0.5d0 1798237159.48d0 -2.25d0 3.0d0))))
+    (check "A ratio is written as a number" "0.25" (json-encode 1/4))
+    (let ((pending (hash-table-count *service-requests*)))
+      (check-true "An unknown method is refused before it is sent"
+                  (handler-case (progn (http-request "https://example.org" #'list :method :trace) nil)
+                    (error () t)))
+      (check "...and leaves nothing more pending" pending (hash-table-count *service-requests*)))
+    (let ((*service-send* nil))
+      (check-true "A runtime without SEND says so"
+                  (handler-case (progn (http-request "https://example.org" #'list :method :post) nil)
+                    (error () t))))))
 
 (defun test-sample-persistence ()
   (dolist (package '(:evergreen-news :evergreen-chat :evergreen-snack :evergreen-reply :evergreen-lagged :evergreen-caster))

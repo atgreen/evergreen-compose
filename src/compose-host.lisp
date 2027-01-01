@@ -50,11 +50,25 @@
                        (list :int id) (list :object address) (list :object type))
       (jni-delete-global address) (jni-delete-global type))))
 
-(defun run-compose-app (view &key state on-state on-start trace)
+(defun send-service (controller id url kind method content-type body)
+  (let ((strings (mapcar #'jni-string (list url kind method content-type body))))
+    (unwind-protect
+         (apply #'compose-call controller "send"
+                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"
+                (list :int id) (mapcar (lambda (string) (list :object string)) strings))
+      (mapc #'jni-delete-global strings))))
+
+(defun tick-deadline (seconds)
+  "The internal real time SECONDS from now."
+  (+ (get-internal-real-time) (round (* seconds internal-time-units-per-second))))
+
+(defun run-compose-app (view &key state on-state on-start trace on-tick (tick-seconds 10))
   "Run VIEW, a zero-argument function returning UI data. Callbacks run on the
 Lisp worker and trigger a new snapshot. INVALIDATE also requests one (e.g. from
 Slynk). STATE lists special variables saved atomically in private storage after
-changes and restored before ON-START. ON-STATE runs after changes, including while the Activity is paused."
+changes and restored before ON-START. ON-STATE runs after changes, including while the Activity is paused.
+ON-TICK, when given, runs on the Lisp worker every TICK-SECONDS while the Activity
+is in the foreground, for data that should refresh by itself; it is followed by a snapshot."
   (start-live-repl-from-environment)
   (jni-start)
   (load-compose-class)
@@ -69,9 +83,11 @@ changes and restored before ON-START. ON-STATE runs after changes, including whi
         (*service-requests* (make-hash-table))
         (*service-sequence* 0)
         (last-state nil)
+        (next-tick (tick-deadline tick-seconds))
         (render-pending t))
     (unwind-protect
          (let ((*service-submit* (lambda (id url kind) (submit-service controller id url kind)))
+               (*service-send* (lambda (&rest request) (apply #'send-service controller request)))
                (*open-url* (lambda (url) (compose-string-call controller "openUrl" url))))
            (when state
              (setf last-state (compose-text controller "readState"))
@@ -83,6 +99,12 @@ changes and restored before ON-START. ON-STATE runs after changes, including whi
                       (when failure (error "Compose host: ~A" failure)))
                     (progn
                       (when (live-repl-poll) (invalidate))
+                      ;; A paused Activity polls nothing; its first tick comes a full interval after it returns.
+                      (cond ((android:paused-p) (setf next-tick (tick-deadline tick-seconds)))
+                            ((and on-tick (>= (get-internal-real-time) next-tick))
+                             (setf next-tick (tick-deadline tick-seconds))
+                             (funcall on-tick)
+                             (invalidate)))
                       (loop repeat 8 for result = (compose-text controller "pollService") while result
                             do (let ((*read-eval* nil))
                                  (dispatch-service-result (read-from-string result))))

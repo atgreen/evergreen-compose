@@ -27,7 +27,8 @@
   (append *compose-controls*
           '(:theme :column :row :box :spacer :scaffold :nav-item :tab :menu-item :segment :drawer-item :option :section :point :table-column :table-row :cell :marker :canvas :path :rect :circle :line :ink-stroke)))
 (defparameter *compose-events*
-  '(:on-click :on-change :on-dismiss :on-right :on-left :on-submit :on-confirm :on-action :on-error :on-move :on-select :on-result :on-refresh :on-load :on-capture :on-back :on-stroke))
+  '(:on-click :on-change :on-dismiss :on-right :on-left :on-submit :on-confirm :on-action :on-error :on-move :on-select :on-result :on-refresh :on-load :on-capture :on-back :on-stroke
+    :on-ended :on-progress))
 
 (defun ui (type &rest properties)
   "An immutable Compose node. :CHILDREN is a list of UI nodes. Interactive
@@ -169,7 +170,8 @@ see docs/COMPOSE-CONTROLS.md for the complete catalog and event contracts."
       (setf (compose-session-ack session) sequence)
       (let ((binding (gethash (list id kind) (compose-session-callbacks session))))
         (when binding
-          (cond ((equal kind "move")
+          (cond ((member kind '("move" "progress") :test #'equal)
+                 ;; Two integers: a list's from and to, or a player's item and milliseconds.
                  (let ((pair (compose-change-value :range-slider value)))
                    (apply (cdr binding) pair)))
                 ((equal kind "stroke") (funcall (cdr binding) (compose-stroke-value value)))

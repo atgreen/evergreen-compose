@@ -29,7 +29,7 @@ checks, shellcheck, and the device tests from that guide. Verify a release Lisp
 APK on a device as well as the debug instrumentation app.
 
 The public ASDF systems and examples use version `0.0.1`. The precompiled
-runtime keeps its independent version `1.4.0` and protocol `1`; these are not
+runtime keeps its independent version `1.5.0` and protocol `1`; these are not
 the library release number. Android version codes retain their existing values
 so development installations can still be updated using their original keys.
 The release tag is `v0.0.1`, with [CHANGELOG.md](../CHANGELOG.md) as the
